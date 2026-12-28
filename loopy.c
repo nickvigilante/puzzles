@@ -292,6 +292,7 @@ static void check_caches(const solver_state* sstate);
     A("Compass-Dodecagonal",COMPASSDODECAGONAL,2,2)             \
     A("Hats",HATS,6,6)                                          \
     A("Spectres",SPECTRES,6,6)                                  \
+    A("Altair",ALTAIR,2,2)                                      \
     /* end of list */
 
 #define GRID_NAME(title,type,amin,omin) title,
@@ -566,6 +567,7 @@ static const game_params loopy_presets_more[] = {
     {  3,  3, DIFF_HARD,   LOOPY_GRID_COMPASSDODECAGONAL },
     {  6,  6, DIFF_HARD,   LOOPY_GRID_HATS },
     {  6,  6, DIFF_HARD,   LOOPY_GRID_SPECTRES },
+    {  3,  3, DIFF_HARD,   LOOPY_GRID_ALTAIR },
 #else
     { 10, 10, DIFF_HARD,   LOOPY_GRID_HONEYCOMB },
     {  5,  4, DIFF_HARD,   LOOPY_GRID_GREATHEXAGONAL },
@@ -578,6 +580,7 @@ static const game_params loopy_presets_more[] = {
     {  5,  4, DIFF_HARD,   LOOPY_GRID_COMPASSDODECAGONAL },
     { 10, 10, DIFF_HARD,   LOOPY_GRID_HATS },
     { 10, 10, DIFF_HARD,   LOOPY_GRID_SPECTRES },
+    {  4,  4, DIFF_HARD,   LOOPY_GRID_ALTAIR },
 #endif
 };
 
