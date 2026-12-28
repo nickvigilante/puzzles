@@ -552,6 +552,7 @@ struct frontend {
 {
     bool sizing;		       /* we are resizing the window ourselves */
     NSSize drag_start;		       /* frame size when a drag began */
+    NSSize min_puzzle;		       /* smallest space a drag can ask for */
     bool dragged_w, dragged_h;	       /* sides moved during the drag */
     const game *ourgame;
     midend *me;
@@ -758,6 +759,14 @@ struct frontend {
     else if (dragged_w && !dragged_h)
 	content.height = limit.height;
 
+    /*
+     * Enforced here rather than with setContentMinSize, which would
+     * alter the proposed size and so look like that side being dragged.
+     */
+    content.width = MAX(content.width, min_puzzle.width);
+    content.height = MAX(content.height,
+			 min_puzzle.height + [self statusHeight]);
+
     w = content.width;
     h = content.height - [self statusHeight];
     if (w < 1 || h < 1)
@@ -858,8 +867,7 @@ struct frontend {
     if (status)
 	[[self contentView] addSubview:status];
     [self setIgnoresMouseEvents:NO];
-    [self setContentMinSize:NSMakeSize(fe.w / 2,
-				       fe.h / 2 + [self statusHeight])];
+    min_puzzle = NSMakeSize(fe.w / 2, fe.h / 2);
     [self setDelegate:self];
 
     [self center];		       /* :-) */
