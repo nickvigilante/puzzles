@@ -778,6 +778,35 @@ struct frontend {
     return [self frameRectForContentRect:frame].size;
 }
 
+/* Zoom to the largest puzzle-shaped window, not to the whole screen. */
+- (NSRect)windowWillUseStandardFrame:(NSWindow *)window
+			defaultFrame:(NSRect)screen
+{
+    NSRect frame = [self frame];
+    NSSize content = [self contentRectForFrameRect:screen].size;
+    int w = content.width, h = content.height - [self statusHeight];
+    int oldw = fe.w, oldh = fe.h;
+    CGFloat top = MIN(NSMaxY(frame), NSMaxY(screen));
+    NSSize size;
+
+    if (w < 1 || h < 1)
+	return screen;
+
+    midend_size(me, &w, &h, true, 1.0);
+    size = [self frameRectForContentRect:
+		     NSMakeRect(0, 0, w, h + [self statusHeight])].size;
+
+    /* That was only a question, so put the current size back. */
+    midend_size(me, &oldw, &oldh, true, 1.0);
+    midend_force_redraw(me);
+
+    frame.origin.x = MAX(MIN(frame.origin.x, NSMaxX(screen) - size.width),
+			 screen.origin.x);
+    frame.origin.y = MAX(top - size.height, screen.origin.y);
+    frame.size = size;
+    return frame;
+}
+
 - (void)windowDidResize:(NSNotification *)notification
 {
     if (!sizing)
