@@ -551,6 +551,7 @@ struct frontend {
 @interface GameWindow : NSWindow <NSWindowDelegate>
 {
     bool sizing;		       /* we are resizing the window ourselves */
+    NSSize drag_start;		       /* frame size when a drag began */
     const game *ourgame;
     midend *me;
     struct frontend fe;
@@ -711,6 +712,50 @@ struct frontend {
     [self setContentSize:NSMakeSize(fe.w, fe.h + [self statusHeight])];
     [self setFrameTopLeftPoint:topleft];
     sizing = false;
+}
+
+/* The largest content area that fits on this window's screen. */
+- (NSSize)screenContentSize
+{
+    NSScreen *screen = [self screen] ? [self screen] : [NSScreen mainScreen];
+    return [self contentRectForFrameRect:[screen visibleFrame]].size;
+}
+
+- (void)windowWillStartLiveResize:(NSNotification *)notification
+{
+    drag_start = [self frame].size;
+}
+
+/* Keep the window the shape of the puzzle while it is being dragged. */
+- (NSSize)windowWillResize:(NSWindow *)window toSize:(NSSize)proposed
+{
+    NSRect frame = NSMakeRect(0, 0, proposed.width, proposed.height);
+    NSSize content, limit;
+    int w, h;
+
+    if (![self inLiveResize])
+	return proposed;	       /* zoom and full screen keep theirs */
+
+    content = [self contentRectForFrameRect:frame].size;
+    limit = [self screenContentSize];
+
+    /* Dragging one edge: that dimension alone decides the size. */
+    if (proposed.width == drag_start.width &&
+	proposed.height != drag_start.height)
+	content.width = limit.width;
+    else if (proposed.height == drag_start.height &&
+	     proposed.width != drag_start.width)
+	content.height = limit.height;
+
+    w = content.width;
+    h = content.height - [self statusHeight];
+    if (w < 1 || h < 1)
+	return [self frame].size;
+
+    midend_size(me, &w, &h, true, 1.0);
+
+    frame = NSMakeRect(0, 0, w, h + [self statusHeight]);
+    return [self frameRectForContentRect:frame].size;
 }
 
 - (void)windowDidResize:(NSNotification *)notification
@@ -1150,7 +1195,7 @@ struct frontend {
 
 - (void)resizeForNewGameParams
 {
-    NSRect screen;
+    NSSize limit;
     int w, h;
 
     /* A full screen window keeps its size, so fit the puzzle into it. */
@@ -1160,11 +1205,9 @@ struct frontend {
     }
 
     /* Resizing can leave a large tile size behind, so cap to the screen. */
-    screen = [self contentRectForFrameRect:
-		       [([self screen] ? [self screen] :
-			 [NSScreen mainScreen]) visibleFrame]];
-    w = screen.size.width;
-    h = screen.size.height - [self statusHeight];
+    limit = [self screenContentSize];
+    w = limit.width;
+    h = limit.height - [self statusHeight];
     midend_size(me, &w, &h, false, 1.0);
     fe.w = w;
     fe.h = h;
