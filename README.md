@@ -37,11 +37,16 @@ See [README](README) for the upstream instructions, including other platforms.
 Pushing a `v*` tag builds, signs, notarizes and publishes a release, then updates the Homebrew cask.
 `release.sh` does the same build, signing and notarization on your own Mac.
 
+## Upstream updates
+
+A weekly workflow opens an issue when the upstream source has new commits.
+`./sync-upstream.sh` merges them; try `./sync-upstream.sh --dry-run` first.
+
 ## License
 
 The puzzle collection, including changes made here to its source files, is under the MIT license of the upstream project: see [LICENCE](LICENCE).
 
-The macOS packaging added by this repository (`build.sh`, `release.sh`, `update-tap.sh`, `Casks/` and `.github/`) is licensed under either of
+The macOS packaging added by this repository (`build.sh`, `release.sh`, `update-tap.sh`, `sync-upstream.sh`, `Casks/` and `.github/`) is licensed under either of
 
 - Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE) or <https://www.apache.org/licenses/LICENSE-2.0>)
 - MIT license ([LICENSE-MIT](LICENSE-MIT) or <https://opensource.org/licenses/MIT>)
