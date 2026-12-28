@@ -4700,6 +4700,11 @@ static char *interpret_move(const game_state *state, game_ui *ui,
             ui->hcursor = false;
             return MOVE_UI_UPDATE;
         }
+    } else {
+        if (button == LEFT_BUTTON) {
+            ui->hshow = false;
+            return MOVE_UI_UPDATE;
+        }
     }
     if (IS_CURSOR_MOVE(button)) {
         ui->hcursor = true;
@@ -4751,7 +4756,7 @@ static char *interpret_move(const game_state *state, game_ui *ui,
                 anypencil = anypencil ||
                     state->pencil[(ui->hy*cr+ui->hx) * cr + i];
             if (!anypencil) {
-                /* ... expect to remove the cursor in mouse mode. */
+                /* ... except to remove the cursor in mouse mode. */
                 if (!ui->hcursor) {
                     ui->hshow = false;
                     return MOVE_UI_UPDATE;
