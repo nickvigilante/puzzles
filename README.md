@@ -46,7 +46,7 @@ A weekly workflow opens an issue when the upstream source has new commits.
 
 The puzzle collection, including changes made here to its source files, is under the MIT license of the upstream project: see [LICENCE](LICENCE).
 
-The macOS packaging added by this repository (`build.sh`, `release.sh`, `update-tap.sh`, `sync-upstream.sh`, `Casks/` and `.github/`) is licensed under either of
+The macOS packaging added by this repository (`build.sh`, `release.sh`, `update-tap.sh`, `sync-upstream.sh`, `osx/make-icon.swift`, `Casks/` and `.github/`) is licensed under either of
 
 - Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE) or <https://www.apache.org/licenses/LICENSE-2.0>)
 - MIT license ([LICENSE-MIT](LICENSE-MIT) or <https://opensource.org/licenses/MIT>)
