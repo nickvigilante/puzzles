@@ -552,6 +552,7 @@ struct frontend {
 {
     bool sizing;		       /* we are resizing the window ourselves */
     NSSize drag_start;		       /* frame size when a drag began */
+    bool dragged_w, dragged_h;	       /* sides moved during the drag */
     const game *ourgame;
     midend *me;
     struct frontend fe;
@@ -724,13 +725,14 @@ struct frontend {
 - (void)windowWillStartLiveResize:(NSNotification *)notification
 {
     drag_start = [self frame].size;
+    dragged_w = dragged_h = false;
 }
 
 /* Keep the window the shape of the puzzle while it is being dragged. */
 - (NSSize)windowWillResize:(NSWindow *)window toSize:(NSSize)proposed
 {
     NSRect frame = NSMakeRect(0, 0, proposed.width, proposed.height);
-    NSSize content, limit;
+    NSSize content, limit, now;
     int w, h;
 
     if (![self inLiveResize])
@@ -739,12 +741,21 @@ struct frontend {
     content = [self contentRectForFrameRect:frame].size;
     limit = [self screenContentSize];
 
+    /*
+     * A side that is not being dragged may be reported at its starting
+     * size or its current one, so a side counts as dragged only once
+     * it differs from both.
+     */
+    now = [self frame].size;
+    if (proposed.width != drag_start.width && proposed.width != now.width)
+	dragged_w = true;
+    if (proposed.height != drag_start.height && proposed.height != now.height)
+	dragged_h = true;
+
     /* Dragging one edge: that dimension alone decides the size. */
-    if (proposed.width == drag_start.width &&
-	proposed.height != drag_start.height)
+    if (dragged_h && !dragged_w)
 	content.width = limit.width;
-    else if (proposed.height == drag_start.height &&
-	     proposed.width != drag_start.width)
+    else if (dragged_w && !dragged_h)
 	content.height = limit.height;
 
     w = content.width;
