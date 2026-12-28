@@ -96,6 +96,19 @@ jobs:
           files: ${{ steps.meta.outputs.dmg }}
           body_path: release-notes.md
 
+      - name: Update Homebrew tap
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+          SHA256: ${{ steps.meta.outputs.sha }}
+        run: |
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::warning::HOMEBREW_TAP_TOKEN is not set, so the tap was not updated."
+            exit 0
+          fi
+          ./update-tap.sh "$VERSION" "$SHA256"
+
       - name: Upload artifact (non-tag builds)
         if: github.ref_type != 'tag'
         uses: actions/upload-artifact@v4
