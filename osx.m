@@ -548,8 +548,12 @@ struct frontend {
 - (void)otherMouseUp:(NSEvent *)ev;
 @end
 
-@interface GameWindow : NSWindow
+@interface GameWindow : NSWindow <NSWindowDelegate>
 {
+    bool sizing;		       /* we are resizing the window ourselves */
+    NSSize drag_start;		       /* frame size when a drag began */
+    NSSize min_puzzle;		       /* smallest space a drag can ask for */
+    bool dragged_w, dragged_h;	       /* sides moved during the drag */
     const game *ourgame;
     midend *me;
     struct frontend fe;
@@ -644,33 +648,178 @@ struct frontend {
 @end
 
 @implementation GameWindow
+- (CGFloat)statusHeight
+{
+    return status ? [status frame].size.height : 0;
+}
+
+/*
+ * (Re)create the image we draw on, at the current puzzle size, and
+ * centre it in whatever space the window has above the status bar.
+ */
 - (void)setupContentView
 {
+    NSSize content = [[self contentView] bounds].size;
+    CGFloat bar = [self statusHeight];
     NSRect frame;
-    int w, h;
 
-    if (status) {
-	frame = [status frame];
-	frame.origin.y = frame.size.height;
-    } else
-	frame.origin.y = 0;
-    frame.origin.x = 0;
+    frame.size.width = fe.w;
+    frame.size.height = fe.h;
+    frame.origin.x = floor((content.width - fe.w) / 2);
+    frame.origin.y = bar + floor((content.height - bar - fe.h) / 2);
 
-    w = h = INT_MAX;
-    midend_size(me, &w, &h, false, 1.0);
-    frame.size.width = w;
-    frame.size.height = h;
-    fe.w = w;
-    fe.h = h;
+    [fe.view removeFromSuperview];
+    [fe.view release];
+    [fe.image release];
 
     fe.image = [[NSImage alloc] initWithSize:frame.size];
     fe.view = [[MyImageView alloc] initWithFrame:frame];
     [fe.view setImage:fe.image];
     [fe.view setWindow:self];
 
-    midend_redraw(me);
+    /* The image is blank, so the game must not assume anything is on it. */
+    midend_force_redraw(me);
 
     [[self contentView] addSubview:fe.view];
+
+    if (status) {
+	NSRect r = [status frame];
+	r.size.width = content.width;
+	[status setFrame:r];
+    }
+}
+
+/* Draw the puzzle as large as the window's current size allows. */
+- (void)fitPuzzleToWindow
+{
+    NSSize content = [[self contentView] bounds].size;
+    int w = content.width, h = content.height - [self statusHeight];
+
+    if (w < 1 || h < 1)
+	return;
+
+    midend_size(me, &w, &h, true, 1.0);
+    fe.w = w;
+    fe.h = h;
+    [self setupContentView];
+}
+
+/* Make the window exactly fit the puzzle, keeping its top left corner. */
+- (void)fitWindowToPuzzle
+{
+    NSRect frame = [self frame];
+    NSPoint topleft = NSMakePoint(NSMinX(frame), NSMaxY(frame));
+
+    sizing = true;
+    [self setContentSize:NSMakeSize(fe.w, fe.h + [self statusHeight])];
+    [self setFrameTopLeftPoint:topleft];
+    sizing = false;
+}
+
+/* The largest content area that fits on this window's screen. */
+- (NSSize)screenContentSize
+{
+    NSScreen *screen = [self screen] ? [self screen] : [NSScreen mainScreen];
+    return [self contentRectForFrameRect:[screen visibleFrame]].size;
+}
+
+- (void)windowWillStartLiveResize:(NSNotification *)notification
+{
+    drag_start = [self frame].size;
+    dragged_w = dragged_h = false;
+}
+
+/* Keep the window the shape of the puzzle while it is being dragged. */
+- (NSSize)windowWillResize:(NSWindow *)window toSize:(NSSize)proposed
+{
+    NSRect frame = NSMakeRect(0, 0, proposed.width, proposed.height);
+    NSSize content, limit, now;
+    int w, h;
+
+    if (![self inLiveResize])
+	return proposed;	       /* zoom and full screen keep theirs */
+
+    content = [self contentRectForFrameRect:frame].size;
+    limit = [self screenContentSize];
+
+    /*
+     * A side that is not being dragged may be reported at its starting
+     * size or its current one, so a side counts as dragged only once
+     * it differs from both.
+     */
+    now = [self frame].size;
+    if (proposed.width != drag_start.width && proposed.width != now.width)
+	dragged_w = true;
+    if (proposed.height != drag_start.height && proposed.height != now.height)
+	dragged_h = true;
+
+    /* Dragging one edge: that dimension alone decides the size. */
+    if (dragged_h && !dragged_w)
+	content.width = limit.width;
+    else if (dragged_w && !dragged_h)
+	content.height = limit.height;
+
+    /*
+     * Enforced here rather than with setContentMinSize, which would
+     * alter the proposed size and so look like that side being dragged.
+     */
+    content.width = MAX(content.width, min_puzzle.width);
+    content.height = MAX(content.height,
+			 min_puzzle.height + [self statusHeight]);
+
+    w = content.width;
+    h = content.height - [self statusHeight];
+    if (w < 1 || h < 1)
+	return [self frame].size;
+
+    midend_size(me, &w, &h, true, 1.0);
+
+    frame = NSMakeRect(0, 0, w, h + [self statusHeight]);
+    return [self frameRectForContentRect:frame].size;
+}
+
+/* Zoom to the largest puzzle-shaped window, not to the whole screen. */
+- (NSRect)windowWillUseStandardFrame:(NSWindow *)window
+			defaultFrame:(NSRect)screen
+{
+    NSRect frame = [self frame];
+    NSSize content = [self contentRectForFrameRect:screen].size;
+    int w = content.width, h = content.height - [self statusHeight];
+    int oldw = fe.w, oldh = fe.h;
+    CGFloat top = MIN(NSMaxY(frame), NSMaxY(screen));
+    NSSize size;
+
+    if (w < 1 || h < 1)
+	return screen;
+
+    midend_size(me, &w, &h, true, 1.0);
+    size = [self frameRectForContentRect:
+		     NSMakeRect(0, 0, w, h + [self statusHeight])].size;
+
+    /* That was only a question, so put the current size back. */
+    midend_size(me, &oldw, &oldh, true, 1.0);
+    midend_force_redraw(me);
+
+    frame.origin.x = MAX(MIN(frame.origin.x, NSMaxX(screen) - size.width),
+			 screen.origin.x);
+    frame.origin.y = MAX(top - size.height, screen.origin.y);
+    frame.size = size;
+    return frame;
+}
+
+- (void)windowDidResize:(NSNotification *)notification
+{
+    if (!sizing)
+	[self fitPuzzleToWindow];
+}
+
+- (void)windowDidEndLiveResize:(NSNotification *)notification
+{
+    if ([self styleMask] & NSFullScreenWindowMask)
+	return;
+
+    [self fitWindowToPuzzle];
+    [self setupContentView];
 }
 - (id)initWithGame:(const game *)g
 {
@@ -723,7 +872,7 @@ struct frontend {
 
     self = [super initWithContentRect:rect
 	    styleMask:(NSTitledWindowMask | NSMiniaturizableWindowMask |
-		       NSClosableWindowMask)
+		       NSClosableWindowMask | NSResizableWindowMask)
 	    backing:NSBackingStoreBuffered
 	    defer:YES];
     [self setTitle:[NSString stringWithUTF8String:ourgame->name]];
@@ -747,6 +896,8 @@ struct frontend {
     if (status)
 	[[self contentView] addSubview:status];
     [self setIgnoresMouseEvents:NO];
+    min_puzzle = NSMakeSize(fe.w / 2, fe.h / 2);
+    [self setDelegate:self];
 
     [self center];		       /* :-) */
 
@@ -760,6 +911,8 @@ struct frontend {
 	[fe.colours[i] release];
     }
     sfree(fe.colours);
+    [fe.view release];
+    [fe.image release];
     sfree(preset_menu_items);
     midend_free(me);
     [super dealloc];
@@ -1090,27 +1243,27 @@ struct frontend {
 
 - (void)resizeForNewGameParams
 {
-    NSSize size = {0,0};
+    NSSize limit;
     int w, h;
 
-    w = h = INT_MAX;
+    /* A full screen window keeps its size, so fit the puzzle into it. */
+    if ([self styleMask] & NSFullScreenWindowMask) {
+	[self fitPuzzleToWindow];
+	return;
+    }
+
+    /* Resizing can leave a large tile size behind, so cap to the screen. */
+    limit = [self screenContentSize];
+    w = limit.width;
+    h = limit.height - [self statusHeight];
     midend_size(me, &w, &h, false, 1.0);
-    size.width = w;
-    size.height = h;
     fe.w = w;
     fe.h = h;
-
-    if (status) {
-	NSRect frame = [status frame];
-	size.height += frame.size.height;
-	frame.size.width = size.width;
-	[status setFrame:frame];
-    }
 
 #ifndef GNUSTEP
     NSDisableScreenUpdates();
 #endif
-    [self setContentSize:size];
+    [self fitWindowToPuzzle];
     [self setupContentView];
 #ifndef GNUSTEP
     NSEnableScreenUpdates();
