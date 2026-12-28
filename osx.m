@@ -674,7 +674,8 @@ struct frontend {
     [fe.view setImage:fe.image];
     [fe.view setWindow:self];
 
-    midend_redraw(me);
+    /* The image is blank, so the game must not assume anything is on it. */
+    midend_force_redraw(me);
 
     [[self contentView] addSubview:fe.view];
 
