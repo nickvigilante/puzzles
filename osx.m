@@ -548,8 +548,9 @@ struct frontend {
 - (void)otherMouseUp:(NSEvent *)ev;
 @end
 
-@interface GameWindow : NSWindow
+@interface GameWindow : NSWindow <NSWindowDelegate>
 {
+    bool sizing;		       /* we are resizing the window ourselves */
     const game *ourgame;
     midend *me;
     struct frontend fe;
@@ -644,24 +645,29 @@ struct frontend {
 @end
 
 @implementation GameWindow
+- (CGFloat)statusHeight
+{
+    return status ? [status frame].size.height : 0;
+}
+
+/*
+ * (Re)create the image we draw on, at the current puzzle size, and
+ * centre it in whatever space the window has above the status bar.
+ */
 - (void)setupContentView
 {
+    NSSize content = [[self contentView] bounds].size;
+    CGFloat bar = [self statusHeight];
     NSRect frame;
-    int w, h;
 
-    if (status) {
-	frame = [status frame];
-	frame.origin.y = frame.size.height;
-    } else
-	frame.origin.y = 0;
-    frame.origin.x = 0;
+    frame.size.width = fe.w;
+    frame.size.height = fe.h;
+    frame.origin.x = floor((content.width - fe.w) / 2);
+    frame.origin.y = bar + floor((content.height - bar - fe.h) / 2);
 
-    w = h = INT_MAX;
-    midend_size(me, &w, &h, false, 1.0);
-    frame.size.width = w;
-    frame.size.height = h;
-    fe.w = w;
-    fe.h = h;
+    [fe.view removeFromSuperview];
+    [fe.view release];
+    [fe.image release];
 
     fe.image = [[NSImage alloc] initWithSize:frame.size];
     fe.view = [[MyImageView alloc] initWithFrame:frame];
@@ -671,6 +677,54 @@ struct frontend {
     midend_redraw(me);
 
     [[self contentView] addSubview:fe.view];
+
+    if (status) {
+	NSRect r = [status frame];
+	r.size.width = content.width;
+	[status setFrame:r];
+    }
+}
+
+/* Draw the puzzle as large as the window's current size allows. */
+- (void)fitPuzzleToWindow
+{
+    NSSize content = [[self contentView] bounds].size;
+    int w = content.width, h = content.height - [self statusHeight];
+
+    if (w < 1 || h < 1)
+	return;
+
+    midend_size(me, &w, &h, true, 1.0);
+    fe.w = w;
+    fe.h = h;
+    [self setupContentView];
+}
+
+/* Make the window exactly fit the puzzle, keeping its top left corner. */
+- (void)fitWindowToPuzzle
+{
+    NSRect frame = [self frame];
+    NSPoint topleft = NSMakePoint(NSMinX(frame), NSMaxY(frame));
+
+    sizing = true;
+    [self setContentSize:NSMakeSize(fe.w, fe.h + [self statusHeight])];
+    [self setFrameTopLeftPoint:topleft];
+    sizing = false;
+}
+
+- (void)windowDidResize:(NSNotification *)notification
+{
+    if (!sizing)
+	[self fitPuzzleToWindow];
+}
+
+- (void)windowDidEndLiveResize:(NSNotification *)notification
+{
+    if ([self styleMask] & NSFullScreenWindowMask)
+	return;
+
+    [self fitWindowToPuzzle];
+    [self setupContentView];
 }
 - (id)initWithGame:(const game *)g
 {
@@ -723,7 +777,7 @@ struct frontend {
 
     self = [super initWithContentRect:rect
 	    styleMask:(NSTitledWindowMask | NSMiniaturizableWindowMask |
-		       NSClosableWindowMask)
+		       NSClosableWindowMask | NSResizableWindowMask)
 	    backing:NSBackingStoreBuffered
 	    defer:YES];
     [self setTitle:[NSString stringWithUTF8String:ourgame->name]];
@@ -747,6 +801,9 @@ struct frontend {
     if (status)
 	[[self contentView] addSubview:status];
     [self setIgnoresMouseEvents:NO];
+    [self setContentMinSize:NSMakeSize(fe.w / 2,
+				       fe.h / 2 + [self statusHeight])];
+    [self setDelegate:self];
 
     [self center];		       /* :-) */
 
@@ -760,6 +817,8 @@ struct frontend {
 	[fe.colours[i] release];
     }
     sfree(fe.colours);
+    [fe.view release];
+    [fe.image release];
     sfree(preset_menu_items);
     midend_free(me);
     [super dealloc];
@@ -1090,27 +1149,29 @@ struct frontend {
 
 - (void)resizeForNewGameParams
 {
-    NSSize size = {0,0};
+    NSRect screen;
     int w, h;
 
-    w = h = INT_MAX;
+    /* A full screen window keeps its size, so fit the puzzle into it. */
+    if ([self styleMask] & NSFullScreenWindowMask) {
+	[self fitPuzzleToWindow];
+	return;
+    }
+
+    /* Resizing can leave a large tile size behind, so cap to the screen. */
+    screen = [self contentRectForFrameRect:
+		       [([self screen] ? [self screen] :
+			 [NSScreen mainScreen]) visibleFrame]];
+    w = screen.size.width;
+    h = screen.size.height - [self statusHeight];
     midend_size(me, &w, &h, false, 1.0);
-    size.width = w;
-    size.height = h;
     fe.w = w;
     fe.h = h;
-
-    if (status) {
-	NSRect frame = [status frame];
-	size.height += frame.size.height;
-	frame.size.width = size.width;
-	[status setFrame:frame];
-    }
 
 #ifndef GNUSTEP
     NSDisableScreenUpdates();
 #endif
-    [self setContentSize:size];
+    [self fitWindowToPuzzle];
     [self setupContentView];
 #ifndef GNUSTEP
     NSEnableScreenUpdates();
